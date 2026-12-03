@@ -3,6 +3,7 @@ using MandiDost.Api.Common;
 using MandiDost.Api.Data;
 using MandiDost.Api.DTOs;
 using MandiDost.Api.Entities;
+using MandiDost.Api.Services.Sms;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
@@ -14,12 +15,15 @@ public interface IAuthService
     Task<AuthResponse> LoginAsync(LoginRequest request, string? ip, CancellationToken ct = default);
     Task<AuthResponse> RefreshAsync(string refreshToken, string? ip, CancellationToken ct = default);
     Task LogoutAsync(int userId, string refreshToken, CancellationToken ct = default);
+    Task<OtpSentResponse> ForgotPasswordAsync(ForgotPasswordRequest request, CancellationToken ct = default);
+    Task ResetPasswordAsync(ResetPasswordRequest request, CancellationToken ct = default);
 }
 
 public class AuthService(
     AppDbContext db,
     IPasswordService passwords,
     ITokenService tokens,
+    IOtpService otp,
     TimeProvider clock,
     ILogger<AuthService> logger) : IAuthService
 {
@@ -157,6 +161,43 @@ public class AuthService(
             stored.RevokedAtUtc = Now;
             await db.SaveChangesAsync(ct);
         }
+    }
+
+    /// <summary>
+    /// Sends a reset code by SMS. Answers the same way whether the number has an account or not,
+    /// so this can't be used to find out who uses Mandi Dost (and no SMS is paid for unknown numbers).
+    /// </summary>
+    public async Task<OtpSentResponse> ForgotPasswordAsync(ForgotPasswordRequest request, CancellationToken ct = default)
+    {
+        var phone = PhoneNumber.Normalize(request.PhoneNumber)
+            ?? throw new BadRequestException(ErrorCodes.Validation, "Invalid phone number.");
+        var exists = await db.Users.AnyAsync(u => u.PhoneNumber == phone && u.IsActive, ct);
+        var sent = exists ? await otp.SendAsync(phone, OtpPurpose.ResetPassword, ct) : otp.Pretend(phone, OtpPurpose.ResetPassword);
+        if (exists) logger.LogInformation("Password reset code sent to user with number ending {Last4}", phone[^4..]);
+        return new OtpSentResponse(sent.ExpiresInSeconds, sent.ResendInSeconds, sent.DevCode);
+    }
+
+    /// <summary>Code from the SMS + new password. Unlocks the account and signs out every device.</summary>
+    public async Task ResetPasswordAsync(ResetPasswordRequest request, CancellationToken ct = default)
+    {
+        var phone = PhoneNumber.Normalize(request.PhoneNumber)
+            ?? throw new BadRequestException(ErrorCodes.Validation, "Invalid phone number.");
+        if (passwords.IsTooWeak(request.NewPassword))
+            throw new BadRequestException("weak_password", "This password is too easy to guess. Choose a different one.");
+
+        otp.Verify(phone, OtpPurpose.ResetPassword, request.Code);
+        var user = await db.Users.FirstOrDefaultAsync(u => u.PhoneNumber == phone && u.IsActive, ct)
+            ?? throw new BadRequestException(ErrorCodes.OtpExpired, "The code has expired. Ask for a new one.");
+
+        user.PasswordHash = passwords.Hash(user, request.NewPassword);
+        user.FailedLoginCount = 0;
+        user.LockoutEndUtc = null;
+        // Receiving the SMS proves the number belongs to this person
+        user.PhoneVerified = true;
+        user.UpdatedAtUtc = Now;
+        await db.SaveChangesAsync(ct);
+        await RevokeAllAsync(user.Id, ct);
+        logger.LogInformation("User {UserId} reset their password with an SMS code", user.Id);
     }
 
     private async Task<AuthResponse> IssueTokensAsync(User user, string? ip, CancellationToken ct)

@@ -32,6 +32,21 @@
           <!-- Optional, later: speech recognition for the "speak to the app" mic. Remove the comment marks and add the key.
           <environmentVariable name="Voice__ApiKey" value="PUT_SPEECH_SERVICE_KEY_HERE" />
           -->
+
+          <!-- 5. Contact shown on the privacy policy (/privacy) and delete-account (/delete-account) pages. Google Play needs one. -->
+          <environmentVariable name="Legal__ContactEmail" value="PUT_SUPPORT_EMAIL_HERE" />
+
+          <!-- 6. Free number verification by WhatsApp (the person sends the code to your business number). See README "WhatsApp verification".
+          <environmentVariable name="WhatsApp__BusinessNumber" value="PUT_BUSINESS_NUMBER_LIKE_923001234567" />
+          <environmentVariable name="WhatsApp__AppSecret" value="PUT_META_APP_SECRET_HERE" />
+          <environmentVariable name="WhatsApp__VerifyToken" value="PUT_A_LONG_RANDOM_TEXT_HERE" />
+          -->
+
+          <!-- 7. SMS for "forgot password" and number verification (paid, optional when WhatsApp is set). Until this is set, those screens say SMS is not available.
+               Your SMS company gives you an HTTP link; put {key}, {to} (923001234567) and {message} where its values go.
+          <environmentVariable name="Sms__Url" value="PUT_SMS_GATEWAY_URL_HERE" />
+          <environmentVariable name="Sms__ApiKey" value="PUT_SMS_API_KEY_HERE" />
+          -->
         </environmentVariables>
       </aspNetCore>
     </system.webServer>

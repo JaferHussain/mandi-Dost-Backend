@@ -33,6 +33,7 @@ public class ApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("Seed:AdminPhone", AdminPhone);
         builder.UseSetting("Seed:AdminPassword", AdminPassword);
         builder.UseSetting("Media:RootPath", _mediaRoot);
+        builder.UseSetting("Sms:DevShowCodes", "true"); // codes come back in the response instead of an SMS
 
         builder.ConfigureServices(services =>
         {

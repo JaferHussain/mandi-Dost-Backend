@@ -8,3 +8,12 @@ publish/
 
 # Uploaded listing photos (local media storage)
 App_Data/
+
+# Real passwords live here – never commit (use web.config / environment variables on the server)
+src/MandiDost.Api/appsettings.Development.json
+src/MandiDost.Api/appsettings.Production.json
+
+# Never commit
+*.pfx
+*.publishsettings
+.env

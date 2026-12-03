@@ -1,0 +1,75 @@
+# Puts the API on the live (Plesk / IIS) server over FTPS. Runs only when you start it by hand:
+# GitHub > Actions > "Deploy API" > Run workflow. Tests must pass first.
+#
+# The server keeps its own web.config (passwords, keys) and appsettings.Production.json:
+# this workflow never uploads or deletes them, nor App_Data (photos, voice notes) or logs.
+#
+# Secrets (GitHub > repo Settings > Secrets and variables > Actions > Environments > production):
+#   FTP_HOST      e.g. ftp.your-domain.com (from Plesk > FTP Access)
+#   FTP_USER      a Plesk FTP user limited to this site
+#   FTP_PASSWORD
+#   FTP_DIR       the site folder, usually /httpdocs
+#   API_URL       e.g. https://api.your-domain.com  (used for the health check after upload)
+name: Deploy API
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production   # add yourself as "required reviewer" to approve each deploy
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Test
+        run: dotnet test MandiDost.slnx -c Release
+
+      - name: Publish (Windows, needs .NET 10 hosting on the server)
+        run: |
+          dotnet publish src/MandiDost.Api/MandiDost.Api.csproj -c Release -r win-x64 --self-contained false -o out
+          # never overwrite the server's own settings
+          rm -f out/web.config out/appsettings.Production.json out/appsettings.Development.json
+
+      - name: Upload over FTPS
+        env:
+          FTP_HOST: ${{ secrets.FTP_HOST }}
+          FTP_USER: ${{ secrets.FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          FTP_DIR: ${{ secrets.FTP_DIR }}
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq lftp
+          # app_offline.htm stops the site for a moment so IIS releases the .dll files
+          echo '<html dir="rtl"><body><h2>منڈی دوست: چند منٹ میں واپس</h2></body></html>' > app_offline.htm
+          lftp -u "$FTP_USER","$FTP_PASSWORD" "$FTP_HOST" <<EOF
+          set ftp:ssl-force true
+          set ftp:ssl-protect-data true
+          set ssl:verify-certificate yes
+          set net:max-retries 3
+          cd "$FTP_DIR"
+          put app_offline.htm
+          mirror --reverse --overwrite --parallel=4 --verbose out/ ./
+          rm app_offline.htm
+          bye
+          EOF
+
+      - name: Health check
+        env:
+          API_URL: ${{ secrets.API_URL }}
+        run: |
+          for i in $(seq 1 12); do
+            if curl -fsS "$API_URL/health" | grep -q Healthy; then echo "Healthy"; exit 0; fi
+            sleep 10
+          done
+          echo "The API did not answer Healthy. Check logs on the server."; exit 1

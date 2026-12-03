@@ -35,7 +35,10 @@ public static class ServiceCollectionExtensions
             throw new InvalidOperationException(
                 "The database password is not set. Replace PUT_DATABASE_PASSWORD_HERE in appsettings.Production.json, or set Database__Password in web.config.");
 
-        services.AddDbContext<AppDbContext>(o => o.UseSqlServer(cs, sql => sql.EnableRetryOnFailure(3)));
+        // The database can be on another server over the internet: ride out short network drops
+        // (Wi-Fi reconnecting, a DNS hiccup) by retrying up to 5 times over ~15 seconds before failing.
+        services.AddDbContext<AppDbContext>(o => o.UseSqlServer(cs, sql => sql.EnableRetryOnFailure(
+            maxRetryCount: 5, maxRetryDelay: TimeSpan.FromSeconds(5), errorNumbersToAdd: null)));
         return services;
     }
 
@@ -88,6 +91,13 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IMediaStorage, LocalMediaStorage>();
         services.AddMemoryCache();
         services.AddOptions<VoiceOptions>().BindConfiguration(VoiceOptions.Section);
+        // SMS one-time codes (verify number, forgot password)
+        services.AddOptions<Services.Sms.SmsOptions>().BindConfiguration(Services.Sms.SmsOptions.Section);
+        services.AddHttpClient<Services.Sms.ISmsSender, Services.Sms.HttpSmsSender>(c => c.Timeout = TimeSpan.FromSeconds(15));
+        services.AddScoped<Services.Sms.IOtpService, Services.Sms.OtpService>(); // codes live in the shared memory cache
+        // Free number verification: the person sends the code to our WhatsApp business number
+        services.AddOptions<Services.WhatsApp.WhatsAppOptions>().BindConfiguration(Services.WhatsApp.WhatsAppOptions.Section);
+        services.AddScoped<Services.WhatsApp.IWhatsAppVerification, Services.WhatsApp.WhatsAppVerification>();
         // Speech recognition can be slow on long recordings; give up after 30 seconds instead of hanging the app.
         services.AddHttpClient<ISpeechToText, OpenAiCompatibleSpeechToText>(c => c.Timeout = TimeSpan.FromSeconds(30));
         return services;

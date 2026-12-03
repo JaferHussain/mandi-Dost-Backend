@@ -72,5 +72,16 @@ public static class ErrorCodes
     public const string VoiceNotConfigured = "voice_not_configured";
     public const string VoiceServiceFailed = "voice_service_failed";
     public const string RateLimited = "rate_limited";
+
+    // One-time codes (SMS) and account deletion
+    public const string OtpInvalid = "otp_invalid";
+    public const string OtpExpired = "otp_expired";
+    public const string OtpTooManyAttempts = "otp_too_many_attempts";
+    public const string OtpWait = "otp_wait";
+    public const string SmsUnavailable = "sms_unavailable";
+    public const string AlreadyVerified = "already_verified";
+    public const string WhatsAppUnavailable = "whatsapp_unavailable";
+    /// <summary>Reset asked for before the WhatsApp message arrived.</summary>
+    public const string NotConfirmed = "not_confirmed";
     public const string ServerError = "server_error";
 }

@@ -47,3 +47,40 @@ public record AuthResponse(
     string RefreshToken,
     DateTime RefreshTokenExpiresAtUtc,
     UserDto User);
+
+// ---- One-time codes (SMS), forgot password, phone verification, account deletion ----
+
+/// <summary>Ask for a password-reset code. The answer is the same whether or not the number has an account.</summary>
+public class ForgotPasswordRequest
+{
+    [Required, PakistaniMobile]
+    public string PhoneNumber { get; set; } = "";
+}
+
+public class ResetPasswordRequest
+{
+    [Required, PakistaniMobile]
+    public string PhoneNumber { get; set; } = "";
+
+    [Required, RegularExpression(@"^\s*\d{6}\s*$", ErrorMessage = "The code has 6 digits.")]
+    public string Code { get; set; } = "";
+
+    [Required, StringLength(64, MinimumLength = 6)]
+    public string NewPassword { get; set; } = "";
+}
+
+public class VerifyPhoneRequest
+{
+    [Required, RegularExpression(@"^\s*\d{6}\s*$", ErrorMessage = "The code has 6 digits.")]
+    public string Code { get; set; } = "";
+}
+
+/// <summary>Deleting an account needs the password, so a phone left unlocked can't be used to delete it.</summary>
+public class DeleteAccountRequest
+{
+    [Required, StringLength(64)]
+    public string Password { get; set; } = "";
+}
+
+/// <summary>A code was sent. DevCode is only filled on a development/test server without SMS (never in production).</summary>
+public record OtpSentResponse(int ExpiresInSeconds, int ResendInSeconds, string? DevCode);

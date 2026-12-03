@@ -17,7 +17,8 @@ public class VoiceOptions
     public string Model { get; set; } = "whisper-1";
     /// <summary>Words the recogniser should expect. Helps it spell animals, places and numbers right.</summary>
     public string Hint { get; set; } = "گائے، بھینس، بکرا، بکری، دنبہ، اونٹ، قربانی، دو دانت، چار دانت، ہزار، لاکھ، کلو، من، لودھراں، ملتان، بہاولپور";
-    public bool IsConfigured => !string.IsNullOrWhiteSpace(ApiKey);
+    /// <summary>Set, and not the "PUT_…" placeholder from web.config.template.</summary>
+    public bool IsConfigured => !string.IsNullOrWhiteSpace(ApiKey) && !ApiKey.StartsWith("PUT_", StringComparison.Ordinal);
 }
 
 public interface ISpeechToText

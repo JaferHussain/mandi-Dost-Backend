@@ -1,13 +1,15 @@
-﻿{
+{
   "$schema": "https://json.schemastore.org/launchsettings.json",
   "profiles": {
     "http": {
       "commandName": "Project",
       "dotnetRunMessages": true,
       "launchBrowser": false,
-      "applicationUrl": "http://localhost:5080",
+      "applicationUrl": "http://*:5080",
       "environmentVariables": {
-        "ASPNETCORE_ENVIRONMENT": "Development"
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "Sms__DevShowCodes": "true",
+        "WhatsApp__DevSimulate": "true"
       }
     },
     "lan": {
@@ -16,16 +18,20 @@
       "launchBrowser": false,
       "applicationUrl": "http://0.0.0.0:5080",
       "environmentVariables": {
-        "ASPNETCORE_ENVIRONMENT": "Development"
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "Sms__DevShowCodes": "true",
+        "WhatsApp__DevSimulate": "true"
       }
     },
     "https": {
       "commandName": "Project",
       "dotnetRunMessages": true,
       "launchBrowser": false,
-      "applicationUrl": "https://localhost:7080;http://localhost:5080",
+      "applicationUrl": "https://localhost:7080;http://*:5080",
       "environmentVariables": {
-        "ASPNETCORE_ENVIRONMENT": "Development"
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "Sms__DevShowCodes": "true",
+        "WhatsApp__DevSimulate": "true"
       }
     }
   }

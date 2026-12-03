@@ -51,6 +51,34 @@ dotnet user-secrets set "Voice:Model" "whisper-large-v3"
 ```
 
 On a server use `Voice__ApiKey`, `Voice__BaseUrl`, `Voice__Model`. Each user can send 20 recordings per 10 minutes.
+
+### SMS codes (forgot password, number verification)
+
+- `POST /api/auth/forgot-password` → `POST /api/auth/reset-password`, and `POST /api/users/me/phone/code` → `POST /api/users/me/phone/verify`.
+- Codes: 6 digits, valid 5 minutes, 5 tries, a new code after 60 seconds, at most 5 per number per hour. Only a hash is kept, in memory.
+- **Sending:** set `Sms__Url` (your SMS company's HTTP link with `{key}`, `{to}` = 923001234567, `{to_e164}`, `{message}`) and `Sms__ApiKey`. `Sms__Method` = GET or POST, `Sms__MessageTemplate` uses `{code}`.
+- **Without SMS:** the endpoints answer `503 sms_unavailable`, and the app says SMS isn't available. In Development the launch profiles set `Sms__DevShowCodes=true`: no SMS is sent, the code is written to the log and returned as `devCode`, and the app shows it marked as a test code. This never works in Production.
+
+### WhatsApp verification (free)
+
+The person proves their number by **sending** a code to the business number: the app opens WhatsApp with "Mandi Dost code MD-123456" typed in, they press send, Meta forwards the message to our webhook, and we check the code and that it came from the account's own number. We never send WhatsApp messages, so it costs nothing.
+
+- Endpoints: `GET /api/verification/methods`, `POST /api/verification/whatsapp/start` (`purpose` = `verify` signed in, or `reset` with `phoneNumber`), `GET /api/verification/whatsapp/{sessionId}`, `POST /api/verification/whatsapp/{sessionId}/reset-password`. Webhook: `GET/POST /api/whatsapp/webhook`.
+- Sessions last 10 minutes, at most 6 per number per hour, kept in memory. Webhook calls without a valid `X-Hub-Signature-256` (HMAC with the app secret) are ignored.
+- Settings: `WhatsApp__BusinessNumber` (e.g. 923001234567), `WhatsApp__AppSecret`, `WhatsApp__VerifyToken`.
+- Development: the launch profiles set `WhatsApp__DevSimulate=true`, so the app shows a "ٹیسٹ: پیغام پہنچ گیا" button (`POST /api/whatsapp/dev-receive`) instead of needing Meta. Ignored in Production.
+
+**Meta setup (once):**
+1. At developers.facebook.com create an app of type **Business**, add the **WhatsApp** product, and add your spare SIM number as the business phone number (it receives a code by SMS/call). That number can no longer be used in the normal WhatsApp app.
+2. App settings → Basic → copy the **App secret** into `WhatsApp__AppSecret`.
+3. WhatsApp → Configuration → Webhook: Callback URL `https://<your API>/api/whatsapp/webhook`, Verify token = the same text as `WhatsApp__VerifyToken`. Then subscribe to the **messages** field.
+4. Set `WhatsApp__BusinessNumber` and restart the site. `GET /api/verification/methods` should show `"whatsapp": true`.
+
+### Account deletion and public pages (Google Play)
+
+- `POST /api/users/me/delete` (with the password) wipes the name, number, CNIC, profile, business, favourites, alerts and sessions; takes down listings; closes open requirements; withdraws pending offers. Chats and reviews stay for the other person under "حذف شدہ صارف". The number can sign up again.
+- `/privacy`: privacy policy page. `/delete-account`: delete without the app (number + password). Use these two links in the Play Console.
+- Set `Legal__ContactEmail` (and optionally `Legal__ContactPhone`) so the pages show how to reach you.
 Urdu works best; check Punjabi and Saraiki with real voices before promising them.
 `POST /api/voice/parse` (understanding a sentence) needs no key and no outside service.
 
