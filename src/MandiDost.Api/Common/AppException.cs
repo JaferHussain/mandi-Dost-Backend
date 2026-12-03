@@ -61,6 +61,8 @@ public static class ErrorCodes
     // Chat, Qurbani shares, reviews, reports
     public const string ChatNotFound = "chat_not_found";
     public const string ChatWithSelf = "chat_with_self";
+    public const string Blocked = "blocked";
+    public const string BlockSelf = "block_self";
     public const string InvalidAudio = "invalid_audio";
     public const string NoShares = "no_shares";
     public const string NotEnoughShares = "not_enough_shares";

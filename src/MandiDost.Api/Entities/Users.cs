@@ -70,3 +70,17 @@ public class RefreshToken
 
     public bool IsActive(DateTime nowUtc) => RevokedAtUtc is null && ExpiresAtUtc > nowUtc;
 }
+
+/// <summary>
+/// One person blocked another. While it exists the two can't chat, make offers, book shares or review each other,
+/// don't see each other's listings and requirements, and get no nearby alerts about each other.
+/// </summary>
+public class UserBlock
+{
+    public int BlockerId { get; set; }
+    public int BlockedId { get; set; }
+    public DateTime CreatedAtUtc { get; set; }
+
+    public User Blocker { get; set; } = null!;
+    public User Blocked { get; set; } = null!;
+}

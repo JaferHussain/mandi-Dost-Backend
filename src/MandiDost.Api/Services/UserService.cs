@@ -83,6 +83,7 @@ public class UserService(AppDbContext db, IPasswordService passwords, IOtpServic
 
             await db.BusinessProfiles.Where(b => b.UserId == userId).ExecuteDeleteAsync(ct);
             await db.Favorites.Where(f => f.UserId == userId).ExecuteDeleteAsync(ct);
+            await db.UserBlocks.Where(b => b.BlockerId == userId).ExecuteDeleteAsync(ct);
             await db.Notifications.Where(n => n.UserId == userId).ExecuteDeleteAsync(ct);
             await db.NotificationSettings.Where(s => s.UserId == userId).ExecuteDeleteAsync(ct);
             await db.RefreshTokens.Where(t => t.UserId == userId).ExecuteDeleteAsync(ct);

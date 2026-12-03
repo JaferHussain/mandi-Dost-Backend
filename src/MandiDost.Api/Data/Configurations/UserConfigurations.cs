@@ -58,3 +58,15 @@ public class LocationConfiguration : IEntityTypeConfiguration<Location>
         b.Property(x => x.Province).HasMaxLength(32);
     }
 }
+
+public class UserBlockConfiguration : IEntityTypeConfiguration<UserBlock>
+{
+    public void Configure(EntityTypeBuilder<UserBlock> b)
+    {
+        b.HasKey(x => new { x.BlockerId, x.BlockedId });
+        b.HasIndex(x => x.BlockedId);
+        // Users are never hard-deleted (deletion anonymises them), so no cascade is needed; two cascades to Users aren't allowed anyway.
+        b.HasOne(x => x.Blocker).WithMany().HasForeignKey(x => x.BlockerId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne(x => x.Blocked).WithMany().HasForeignKey(x => x.BlockedId).OnDelete(DeleteBehavior.Restrict);
+    }
+}

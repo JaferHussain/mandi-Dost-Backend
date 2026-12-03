@@ -1703,6 +1703,24 @@ namespace MandiDost.Api.Data.Migrations
                     b.ToTable("Users");
                 });
 
+            modelBuilder.Entity("MandiDost.Api.Entities.UserBlock", b =>
+                {
+                    b.Property<int>("BlockerId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("BlockedId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("BlockerId", "BlockedId");
+
+                    b.HasIndex("BlockedId");
+
+                    b.ToTable("UserBlocks");
+                });
+
             modelBuilder.Entity("MandiDost.Api.Entities.UserProfile", b =>
                 {
                     b.Property<int>("UserId")
@@ -2125,6 +2143,25 @@ namespace MandiDost.Api.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("Listing");
+                });
+
+            modelBuilder.Entity("MandiDost.Api.Entities.UserBlock", b =>
+                {
+                    b.HasOne("MandiDost.Api.Entities.User", "Blocked")
+                        .WithMany()
+                        .HasForeignKey("BlockedId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("MandiDost.Api.Entities.User", "Blocker")
+                        .WithMany()
+                        .HasForeignKey("BlockerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Blocked");
+
+                    b.Navigation("Blocker");
                 });
 
             modelBuilder.Entity("MandiDost.Api.Entities.UserProfile", b =>

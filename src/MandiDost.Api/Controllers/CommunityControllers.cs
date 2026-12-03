@@ -76,7 +76,7 @@ public class QurbaniSharesController(ICommunityService community) : ControllerBa
 
 [ApiController]
 [Route("api")]
-public class PeopleController(ICommunityService community) : ControllerBase
+public class PeopleController(ICommunityService community, IBlockService blocks) : ControllerBase
 {
     /// <summary>A seller's public page: name, business, rating, number (if shown).</summary>
     [HttpGet("users/{id:int}")]
@@ -90,6 +90,30 @@ public class PeopleController(ICommunityService community) : ControllerBase
     [HttpPost("users/{id:int}/reviews")]
     public async Task<ReviewDto> Review(int id, ReviewInput input, CancellationToken ct) =>
         await community.ReviewAsync(User.GetUserId(), id, input, ct);
+
+    /// <summary>Block a person: neither of you sees the other's listings or requirements, and you can't chat, offer, book or review each other. They are not told.</summary>
+    [Authorize]
+    [HttpPost("users/{id:int}/block")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> Block(int id, CancellationToken ct)
+    {
+        await blocks.BlockAsync(User.GetUserId(), id, ct);
+        return NoContent();
+    }
+
+    [Authorize]
+    [HttpDelete("users/{id:int}/block")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> Unblock(int id, CancellationToken ct)
+    {
+        await blocks.UnblockAsync(User.GetUserId(), id, ct);
+        return NoContent();
+    }
+
+    /// <summary>People I have blocked, newest first.</summary>
+    [Authorize]
+    [HttpGet("users/me/blocked")]
+    public async Task<IReadOnlyList<BlockedUserDto>> Blocked(CancellationToken ct) => await blocks.ListAsync(User.GetUserId(), ct);
 
     /// <summary>Report a fake or wrong listing. Three separate reports hide it until a moderator checks.</summary>
     [Authorize]

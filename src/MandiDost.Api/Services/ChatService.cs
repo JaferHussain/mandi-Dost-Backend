@@ -20,7 +20,7 @@ public interface IChatService
 /// Two-person conversations, optionally about one listing. The app polls for new messages
 /// (GET with afterId) while a chat is open – works on any hosting, no websockets needed.
 /// </summary>
-public class ChatService(AppDbContext db, IMediaStorage media, TimeProvider clock) : IChatService
+public class ChatService(AppDbContext db, IMediaStorage media, TimeProvider clock, IBlockService blocks) : IChatService
 {
     public const long MaxVoiceBytes = 2 * 1024 * 1024;
     public const int MaxVoiceSeconds = 180;
@@ -48,6 +48,7 @@ public class ChatService(AppDbContext db, IMediaStorage media, TimeProvider cloc
         else throw new BadRequestException(ErrorCodes.Validation, "Give a listing or a user to talk to.");
 
         if (otherId == userId) throw new BadRequestException(ErrorCodes.ChatWithSelf, "You can't chat with yourself.");
+        await blocks.EnsureNotBlockedAsync(userId, otherId, ct);
 
         // One conversation per pair of people per listing (either direction).
         var chat = await db.Chats.FirstOrDefaultAsync(c =>
@@ -65,7 +66,9 @@ public class ChatService(AppDbContext db, IMediaStorage media, TimeProvider cloc
 
     public async Task<IReadOnlyList<ChatSummaryDto>> ListAsync(int userId, CancellationToken ct = default) =>
         await SummariesAsync(userId,
-            db.Chats.Where(c => (c.BuyerId == userId || c.SellerId == userId) && c.Messages.Any())
+            db.Chats.Where(c => (c.BuyerId == userId || c.SellerId == userId) && c.Messages.Any()
+                    // people I blocked disappear from my list (the other person still sees the old chat, but can't send)
+                    && !db.UserBlocks.Any(b => b.BlockerId == userId && (b.BlockedId == c.BuyerId || b.BlockedId == c.SellerId)))
                 .OrderByDescending(c => c.LastMessageAtUtc).Take(100), ct);
 
     public async Task<ChatDetailDto> GetAsync(int userId, int chatId, long? afterId, long? beforeId, CancellationToken ct = default)
@@ -100,6 +103,7 @@ public class ChatService(AppDbContext db, IMediaStorage media, TimeProvider cloc
     public async Task<MessageDto> SendTextAsync(int userId, int chatId, string text, CancellationToken ct = default)
     {
         var chat = await LoadMineAsync(userId, chatId, ct);
+        await EnsureCanSendAsync(userId, chat, ct);
         var msg = new Message { ChatId = chatId, SenderId = userId, Type = MessageType.Text, Text = text.Trim(), CreatedAtUtc = Now };
         db.Messages.Add(msg);
         chat.LastMessageAtUtc = msg.CreatedAtUtc;
@@ -110,6 +114,7 @@ public class ChatService(AppDbContext db, IMediaStorage media, TimeProvider cloc
     public async Task<MessageDto> SendVoiceAsync(int userId, int chatId, IFormFile file, int durationSeconds, CancellationToken ct = default)
     {
         var chat = await LoadMineAsync(userId, chatId, ct);
+        await EnsureCanSendAsync(userId, chat, ct);
         if (file.Length == 0 || file.Length > MaxVoiceBytes)
             throw new BadRequestException(ErrorCodes.InvalidAudio, "Voice message must be smaller than 2 MB.");
         if (durationSeconds is < 1 or > MaxVoiceSeconds)
@@ -146,7 +151,8 @@ public class ChatService(AppDbContext db, IMediaStorage media, TimeProvider cloc
     }
 
     public Task<int> UnreadCountAsync(int userId, CancellationToken ct = default) =>
-        db.Messages.CountAsync(m => (m.Chat.BuyerId == userId || m.Chat.SellerId == userId) && m.SenderId != userId && m.ReadAtUtc == null, ct);
+        db.Messages.CountAsync(m => (m.Chat.BuyerId == userId || m.Chat.SellerId == userId) && m.SenderId != userId && m.ReadAtUtc == null
+            && !db.UserBlocks.Any(b => b.BlockerId == userId && b.BlockedId == m.SenderId), ct);
 
     // ---- Helpers ----
 
@@ -158,6 +164,9 @@ public class ChatService(AppDbContext db, IMediaStorage media, TimeProvider cloc
             throw new NotFoundException(ErrorCodes.ChatNotFound, "Chat not found.");
         return chat;
     }
+
+    private Task EnsureCanSendAsync(int userId, Chat chat, CancellationToken ct) =>
+        blocks.EnsureNotBlockedAsync(userId, chat.BuyerId == userId ? chat.SellerId : chat.BuyerId, ct);
 
     private static MessageDto ToDto(Message m, int userId) => new(
         m.Id, m.SenderId, m.SenderId == userId, m.Type, m.Text,
@@ -173,6 +182,8 @@ public class ChatService(AppDbContext db, IMediaStorage media, TimeProvider cloc
             Thumb = c.Listing != null ? c.Listing.Media.OrderBy(m => m.SortOrder).Select(m => m.Path).FirstOrDefault() : null,
             Last = c.Messages.OrderByDescending(m => m.Id).Select(m => new { m.Type, m.Text, m.SenderId }).FirstOrDefault(),
             Unread = c.Messages.Count(m => m.SenderId != userId && m.ReadAtUtc == null),
+            Blocked = db.UserBlocks.Any(b => (b.BlockerId == userId && (b.BlockedId == c.BuyerId || b.BlockedId == c.SellerId))
+                || (b.BlockedId == userId && (b.BlockerId == c.BuyerId || b.BlockerId == c.SellerId))),
         }).ToListAsync(ct);
 
         var otherIds = rows.Select(r => r.Other.Id).ToList();
@@ -184,7 +195,7 @@ public class ChatService(AppDbContext db, IMediaStorage media, TimeProvider cloc
             new ChatPartyDto(r.Other.Id, r.Other.FullName, r.Other.PhoneVerified, businesses.GetValueOrDefault(r.Other.Id)),
             r.ListingId, r.ListingTitle, r.Thumb is null ? null : LocalMediaStorage.UrlFor(r.Thumb),
             r.Last?.Type == MessageType.Text ? Truncate(r.Last.Text) : null,
-            r.Last?.Type, r.Last?.SenderId == userId, r.LastMessageAtUtc, r.Unread)).ToList();
+            r.Last?.Type, r.Last?.SenderId == userId, r.LastMessageAtUtc, r.Unread, CanReply: !r.Blocked)).ToList();
     }
 
     private static string? Truncate(string? s) => s is null ? null : s.Length <= 80 ? s : s[..80] + "…";

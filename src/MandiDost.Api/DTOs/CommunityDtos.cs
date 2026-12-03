@@ -33,7 +33,9 @@ public record ChatSummaryDto(
     MessageType? LastMessageType,
     bool LastMessageIsMine,
     DateTime LastMessageAtUtc,
-    int UnreadCount);
+    int UnreadCount,
+    /// <summary>False when either person blocked the other: show the chat read-only.</summary>
+    bool CanReply = true);
 
 public record MessageDto(long Id, int SenderId, bool IsMine, MessageType Type, string? Text, string? MediaUrl, int? DurationSeconds, DateTime CreatedAtUtc, DateTime? ReadAtUtc);
 
@@ -127,4 +129,10 @@ public record PublicProfileDto(
     int RatingCount,
     DateTime MemberSinceUtc,
     /// <summary>Whether the viewer may leave a review (has dealt with this seller).</summary>
-    bool CanReview);
+    bool CanReview,
+    /// <summary>The viewer has blocked this person (shows "unblock").</summary>
+    bool BlockedByMe = false);
+
+// ---- Blocking ---------------------------------------------------------------------
+
+public record BlockedUserDto(int Id, string FullName, DateTime BlockedAtUtc);

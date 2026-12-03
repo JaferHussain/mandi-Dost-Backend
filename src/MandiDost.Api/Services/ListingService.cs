@@ -8,7 +8,7 @@ namespace MandiDost.Api.Services;
 
 public interface IListingService
 {
-    Task<PagedResult<ListingSummaryDto>> SearchAsync(ListingQuery query, CancellationToken ct = default);
+    Task<PagedResult<ListingSummaryDto>> SearchAsync(ListingQuery query, CancellationToken ct = default, int? viewerId = null);
     Task<ListingDetailDto> GetAsync(int id, int? viewerId, CancellationToken ct = default);
     Task<ListingDetailDto> CreateAsync(int sellerId, ListingInput input, CancellationToken ct = default);
     Task<ListingDetailDto> UpdateAsync(int sellerId, int id, ListingInput input, CancellationToken ct = default);
@@ -30,11 +30,15 @@ public class ListingService(AppDbContext db, IMediaStorage media, TimeProvider c
 
     // ---- Search -----------------------------------------------------------
 
-    public async Task<PagedResult<ListingSummaryDto>> SearchAsync(ListingQuery query, CancellationToken ct = default)
+    public async Task<PagedResult<ListingSummaryDto>> SearchAsync(ListingQuery query, CancellationToken ct = default, int? viewerId = null)
     {
         var now = Now;
         var q = db.Listings.AsNoTracking()
             .Where(l => l.Status == ListingStatus.Active && (l.ExpiresAtUtc == null || l.ExpiresAtUtc > now));
+
+        // Signed in: hide people I blocked and people who blocked me.
+        if (viewerId is { } viewer)
+            q = q.Where(l => !db.UserBlocks.Any(b => (b.BlockerId == viewer && b.BlockedId == l.SellerId) || (b.BlockerId == l.SellerId && b.BlockedId == viewer)));
 
         if (query.Section is { } section) q = q.Where(l => l.Category.Section == section);
 
@@ -123,6 +127,9 @@ public class ListingService(AppDbContext db, IMediaStorage media, TimeProvider c
         var effective = l.EffectiveStatus(Now);
         var publicVisible = effective is ListingStatus.Active or ListingStatus.Sold;
         if (l.Status == ListingStatus.Removed || (!isMine && !publicVisible))
+            throw new NotFoundException(ErrorCodes.ListingNotFound, "Listing not found.");
+        if (!isMine && viewerId is { } viewer && await db.UserBlocks.AnyAsync(b =>
+                (b.BlockerId == viewer && b.BlockedId == l.SellerId) || (b.BlockerId == l.SellerId && b.BlockedId == viewer), ct))
             throw new NotFoundException(ErrorCodes.ListingNotFound, "Listing not found.");
 
         if (!isMine && effective == ListingStatus.Active)

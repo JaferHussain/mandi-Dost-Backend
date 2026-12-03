@@ -112,6 +112,7 @@ public class NotificationService(AppDbContext db, TimeProvider clock, ILogger<No
 
         var candidates = await db.UserProfiles.AsNoTracking()
             .Where(p => p.LocationId != null && p.UserId != actorId && p.User.IsActive
+                && !db.UserBlocks.Any(b => (b.BlockerId == p.UserId && b.BlockedId == actorId) || (b.BlockerId == actorId && b.BlockedId == p.UserId))
                 && p.Location!.Latitude >= lat - dLat && p.Location.Latitude <= lat + dLat
                 && p.Location.Longitude >= lng - dLng && p.Location.Longitude <= lng + dLng)
             .Select(p => new

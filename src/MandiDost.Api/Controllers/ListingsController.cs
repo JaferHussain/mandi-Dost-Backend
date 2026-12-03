@@ -18,7 +18,7 @@ public class ListingsController(IListingService listings) : ControllerBase
     /// </summary>
     [HttpGet]
     public async Task<PagedResult<ListingSummaryDto>> Search([FromQuery] ListingQuery query, CancellationToken ct) =>
-        await listings.SearchAsync(query, ct);
+        await listings.SearchAsync(query, ct, User.TryGetUserId());
 
     /// <summary>One listing with all its details. Owners also see their drafts.</summary>
     [HttpGet("{id:int}")]

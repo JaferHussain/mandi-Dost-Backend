@@ -72,7 +72,7 @@ public class PurchaseRequestsController(IPurchaseRequestService requests) : Cont
     /// </summary>
     [HttpGet]
     public async Task<PagedResult<PurchaseRequestSummaryDto>> Search([FromQuery] PurchaseRequestQuery query, CancellationToken ct) =>
-        await requests.SearchAsync(query, ct);
+        await requests.SearchAsync(query, ct, User.TryGetUserId());
 
     /// <summary>One requirement. The buyer also sees every offer; a seller sees their own offer.</summary>
     [HttpGet("{id:int}")]

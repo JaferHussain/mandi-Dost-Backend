@@ -8,7 +8,7 @@ namespace MandiDost.Api.Services;
 
 public interface IPurchaseRequestService
 {
-    Task<PagedResult<PurchaseRequestSummaryDto>> SearchAsync(PurchaseRequestQuery query, CancellationToken ct = default);
+    Task<PagedResult<PurchaseRequestSummaryDto>> SearchAsync(PurchaseRequestQuery query, CancellationToken ct = default, int? viewerId = null);
     Task<PurchaseRequestDetailDto> GetAsync(int id, int? viewerId, CancellationToken ct = default);
     Task<PurchaseRequestDetailDto> CreateAsync(int buyerId, PurchaseRequestInput input, CancellationToken ct = default);
     Task<PurchaseRequestDetailDto> UpdateAsync(int buyerId, int id, PurchaseRequestInput input, CancellationToken ct = default);
@@ -22,7 +22,7 @@ public interface IPurchaseRequestService
     Task<PagedResult<OfferDto>> GetMyOffersAsync(int sellerId, PageQuery page, CancellationToken ct = default);
 }
 
-public class PurchaseRequestService(AppDbContext db, TimeProvider clock, INotificationService notify) : IPurchaseRequestService
+public class PurchaseRequestService(AppDbContext db, TimeProvider clock, INotificationService notify, IBlockService blocks) : IPurchaseRequestService
 {
     public static readonly TimeSpan RequestLifetime = TimeSpan.FromDays(30);
     private const double KmPerDegree = 111.32;
@@ -30,10 +30,13 @@ public class PurchaseRequestService(AppDbContext db, TimeProvider clock, INotifi
 
     // ---- Browse -------------------------------------------------------------
 
-    public async Task<PagedResult<PurchaseRequestSummaryDto>> SearchAsync(PurchaseRequestQuery query, CancellationToken ct = default)
+    public async Task<PagedResult<PurchaseRequestSummaryDto>> SearchAsync(PurchaseRequestQuery query, CancellationToken ct = default, int? viewerId = null)
     {
         var now = Now;
         var q = db.PurchaseRequests.AsNoTracking().Where(r => r.Status == RequestStatus.Open && r.ExpiresAtUtc > now);
+        // Signed in: hide people I blocked and people who blocked me.
+        if (viewerId is { } viewer)
+            q = q.Where(r => !db.UserBlocks.Any(b => (b.BlockerId == viewer && b.BlockedId == r.BuyerId) || (b.BlockerId == r.BuyerId && b.BlockedId == viewer)));
 
         if (query.Section is { } section) q = q.Where(r => r.Category.Section == section);
         if (query.Purpose is { } purpose) q = q.Where(r => r.Purpose == purpose);
@@ -95,6 +98,8 @@ public class PurchaseRequestService(AppDbContext db, TimeProvider clock, INotifi
             ?? throw new NotFoundException(ErrorCodes.RequestNotFound, "Requirement not found.");
 
         var isMine = viewerId == r.BuyerId;
+        if (!isMine && viewerId is { } viewer && await blocks.BlockedEitherWayAsync(viewer, r.BuyerId, ct))
+            throw new NotFoundException(ErrorCodes.RequestNotFound, "Requirement not found.");
         var status = EffectiveStatus(r);
         // Closed requirements stay visible to the buyer and to sellers who answered; others get 404.
         var offers = await OfferQuery().Where(o => o.PurchaseRequestId == id).OrderByDescending(o => o.UpdatedAtUtc).ToListAsync(ct);
@@ -249,6 +254,7 @@ public class PurchaseRequestService(AppDbContext db, TimeProvider clock, INotifi
         var r = await db.PurchaseRequests.Include(x => x.Category).FirstOrDefaultAsync(x => x.Id == requestId, ct)
             ?? throw new NotFoundException(ErrorCodes.RequestNotFound, "Requirement not found.");
         if (r.BuyerId == sellerId) throw new BadRequestException(ErrorCodes.OwnRequest, "You can't make an offer on your own requirement.");
+        await blocks.EnsureNotBlockedAsync(sellerId, r.BuyerId, ct);
         if (EffectiveStatus(r) != RequestStatus.Open) throw new BadRequestException(ErrorCodes.RequestClosed, "This requirement is closed.");
         if (input.Price is null && string.IsNullOrWhiteSpace(input.Message) && input.ListingId is null)
             throw new BadRequestException(ErrorCodes.Validation, "Give a price, a message or one of your listings.");

@@ -27,7 +27,7 @@ public interface ICommunityService
     Task<ReportDto> ResolveReportAsync(int adminId, int reportId, ResolveReportInput input, CancellationToken ct = default);
 }
 
-public class CommunityService(AppDbContext db, IBusinessService businesses, TimeProvider clock, INotificationService notify) : ICommunityService
+public class CommunityService(AppDbContext db, IBusinessService businesses, TimeProvider clock, INotificationService notify, IBlockService blocks) : ICommunityService
 {
     /// <summary>A listing with this many separate open reports is hidden until a moderator looks at it.</summary>
     public const int AutoHideReportCount = 3;
@@ -64,6 +64,7 @@ public class CommunityService(AppDbContext db, IBusinessService businesses, Time
             var l = await db.Listings.Include(x => x.Qurbani).FirstOrDefaultAsync(x => x.Id == listingId, ct)
                 ?? throw new NotFoundException(ErrorCodes.ListingNotFound, "Listing not found.");
             if (l.Qurbani is not { TotalShares: 7 }) throw new BadRequestException(ErrorCodes.NoShares, "This animal is not sold in shares.");
+            await blocks.EnsureNotBlockedAsync(buyerId, l.SellerId, ct);
             if (l.Status != ListingStatus.Active || l.ExpiresAtUtc <= Now) throw new BadRequestException(ErrorCodes.ListingNotEditable, "This listing is not open.");
             if (l.SellerId == buyerId) throw new BadRequestException(ErrorCodes.OwnRequest, "You can't book your own animal.");
 
@@ -136,6 +137,14 @@ public class CommunityService(AppDbContext db, IBusinessService businesses, Time
         var u = await db.Users.AsNoTracking().Include(x => x.Profile).ThenInclude(p => p!.Location)
             .FirstOrDefaultAsync(x => x.Id == userId && x.IsActive, ct)
             ?? throw new NotFoundException(ErrorCodes.UserNotFound, "User not found.");
+        var blockedByMe = false;
+        if (viewerId is { } viewer && viewer != userId)
+        {
+            // Someone who blocked me looks like they don't exist; someone I blocked stays visible so I can unblock.
+            if (await db.UserBlocks.AnyAsync(b => b.BlockerId == userId && b.BlockedId == viewer, ct))
+                throw new NotFoundException(ErrorCodes.UserNotFound, "User not found.");
+            blockedByMe = await db.UserBlocks.AnyAsync(b => b.BlockerId == viewer && b.BlockedId == userId, ct);
+        }
         var now = Now;
         var active = await db.Listings.CountAsync(l => l.SellerId == userId && l.Status == ListingStatus.Active && l.ExpiresAtUtc > now, ct);
         var sold = await db.Listings.CountAsync(l => l.SellerId == userId && l.Status == ListingStatus.Sold, ct);
@@ -145,7 +154,7 @@ public class CommunityService(AppDbContext db, IBusinessService businesses, Time
         return new PublicProfileDto(
             u.Id, u.FullName, u.Verification.ToString(), u.PhoneVerified, p?.Bio, p?.Location?.ToDto(),
             p is { ShowPhoneNumber: true } ? PhoneNumber.ToLocal(u.PhoneNumber) : null,
-            business, active, sold, Math.Round(p?.RatingAverage ?? 0, 1), p?.RatingCount ?? 0, u.CreatedAtUtc, canReview);
+            business, active, sold, Math.Round(p?.RatingAverage ?? 0, 1), p?.RatingCount ?? 0, u.CreatedAtUtc, canReview && !blockedByMe, blockedByMe);
     }
 
     public async Task<IReadOnlyList<ReviewDto>> GetReviewsAsync(int sellerId, CancellationToken ct = default) =>
@@ -162,6 +171,7 @@ public class CommunityService(AppDbContext db, IBusinessService businesses, Time
     {
         if (reviewerId == sellerId) throw new BadRequestException(ErrorCodes.ReviewNotAllowed, "You can't review yourself.");
         if (!await db.Users.AnyAsync(u => u.Id == sellerId && u.IsActive, ct)) throw new NotFoundException(ErrorCodes.UserNotFound, "User not found.");
+        await blocks.EnsureNotBlockedAsync(reviewerId, sellerId, ct);
         if (!await HasDealtWithAsync(reviewerId, sellerId, ct))
             throw new BadRequestException(ErrorCodes.ReviewNotAllowed, "You can review a seller after you have dealt with them.");
 

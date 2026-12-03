@@ -84,6 +84,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IListingService, ListingService>();
         services.AddScoped<IBusinessService, BusinessService>();
         services.AddScoped<IPurchaseRequestService, PurchaseRequestService>();
+        services.AddScoped<IBlockService, BlockService>();
         services.AddScoped<IChatService, ChatService>();
         services.AddScoped<ICommunityService, CommunityService>();
         services.AddScoped<INotificationService, NotificationService>();

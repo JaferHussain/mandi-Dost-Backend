@@ -108,6 +108,7 @@ Urdu works best; check Punjabi and Saraiki with real voices before promising the
 | `GET /api/chats`, `POST /api/chats`, `GET /api/chats/{id}`, `POST /api/chats/{id}/messages`, `POST /api/chats/{id}/voice` | Chat with text and voice messages (the app polls with `afterId`) |
 | `GET /api/listings/{id}/shares`, `POST /api/listings/{id}/bookings`, `POST /api/bookings/{id}/confirm`, `/decline`, `/cancel` | Qurbani 7-share bookings |
 | `GET /api/users/{id}`, `GET/POST /api/users/{id}/reviews`, `POST /api/listings/{id}/reports` | Seller page, reviews, reports |
+| `POST/DELETE /api/users/{id}/block`, `GET /api/users/me/blocked` | Block / unblock a person (both ways: no chat, offers, bookings, reviews or alerts, and their listings and requirements are hidden; they aren't told) |
 | `GET /api/notifications` (`afterId` to poll, `beforeId` for older), `GET /api/notifications/unread-count`, `POST /api/notifications/{id}/read`, `POST /api/notifications/read-all` | In-app alerts: nearby listings and requirements, offers, share bookings. Max 20 nearby alerts per user per day |
 | `GET/PUT /api/users/me/notification-settings` | On/off, radius (5–300 km), alert kinds, categories |
 | `POST /api/voice/parse`, `GET /api/voice/status`, `POST /api/voice/transcribe` | Understand a spoken or typed Urdu sentence (sell / wanted / search and the fields in it); say whether recordings can be transcribed; recording → text |
