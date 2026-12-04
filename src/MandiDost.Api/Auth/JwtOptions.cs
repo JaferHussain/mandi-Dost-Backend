@@ -20,5 +20,8 @@ public class JwtOptions : IValidatableObject
     {
         if (Encoding.UTF8.GetByteCount(SigningKey) < 32)
             yield return new ValidationResult("Jwt:SigningKey must be at least 32 bytes.", [nameof(SigningKey)]);
+        // The template's placeholder is long enough but public: anyone could forge logins with it.
+        if (SigningKey.StartsWith("PUT_", StringComparison.Ordinal))
+            yield return new ValidationResult("Jwt:SigningKey is still the PUT_... placeholder from web.config.template.", [nameof(SigningKey)]);
     }
 }
